@@ -106,6 +106,16 @@ def test_am_pm_and_arabic_meridiem_are_converted_to_24_hour_time():
     assert after_window == {"window_start": "18:01", "window_end": "22:30"}
 
 
+def test_attached_english_am_pm_preserves_minutes():
+    assert parse_time("7pm")[0] == "19:00"
+    assert parse_time("7PM")[0] == "19:00"
+    assert parse_time("7 PM")[0] == "19:00"
+    assert parse_time("7:30pm")[0] == "19:30"
+    assert parse_time("9am")[0] == "09:00"
+    assert parse_time("12am")[0] == "00:00"
+    assert parse_time("12pm")[0] == "12:00"
+
+
 def test_accepting_general_availability_waits_for_booking_details(make_service):
     service = make_service([
         extracted(sport="football", area="Malki", date_expression="Friday", time_expression="evening", players=10, language="ar", intent="check_availability"),

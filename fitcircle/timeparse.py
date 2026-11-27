@@ -45,10 +45,9 @@ def parse_time(expression: str | None) -> tuple[str | None, dict]:
     elif "morning" in raw or "الصبح" in raw or "صباح" in raw:
         period = (8 * 60, 12 * 60)
         meridiem = "am"
-    if re.search(r"\bpm\b", raw):
-        meridiem = "pm"
-    elif re.search(r"\bam\b", raw):
-        meridiem = "am"
+    english_meridiem = re.search(r"(?<=\d)\s*(am|pm)\b", raw)
+    if english_meridiem:
+        meridiem = english_meridiem.group(1)
     constraint = "after" if ("بعد" in raw or "after" in raw) else None
     if period and not re.search(r"\d", raw) and not any(k in raw for k in AR_NUMBERS):
         return None, {"window_start": minutes_to_hhmm(period[0]), "window_end": minutes_to_hhmm(period[1])}
