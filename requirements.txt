@@ -1,0 +1,9 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+groq==1.1.2
+pydantic==2.10.4
+pydantic-settings==2.7.0
+python-dotenv==1.0.1
+tzdata==2025.2
+pytest==8.3.4
+httpx==0.28.1

@@ -1,0 +1,12 @@
+[
+  {"id":"T01","conversation_id":"fc-t01-padel-followup","message":"بدي احجز ملعب بادل بكرا الساعة 7 المسا بالمزة، نحنا 4","expected":"needs_clarification: duration_minutes"},
+  {"id":"T02","conversation_id":"fc-t02-football-en","message":"Any football pitch free Friday evening near Malki for 10 people?","expected":"availability inquiry; no booking"},
+  {"id":"T03","conversation_id":"fc-t03-vague-today","message":"في شي ملعب فاضي اليوم؟","expected":"needs_clarification: sport"},
+  {"id":"T04","conversation_id":"fc-t01-padel-followup","message":"ساعة ونص","expected":"retains T01 fields; alternatives for the requested Saturday time"},
+  {"id":"T05","conversation_id":"fc-t01-padel-followup","message":"إي احجز الخيار الأول","expected":"accept and recheck the first option returned by T04"},
+  {"id":"T06","conversation_id":"fc-t06-confirmed-padel","message":"بدي احجز بادل الأحد الساعة 7 المسا بأبو رمانة لمدة ساعة ونص، نحنا 4","expected":"confirmed with booking_id"},
+  {"id":"T07","conversation_id":"fc-t07-overlap-padel","message":"بدنا نحجز بادل الأحد الساعة 7 المسا بأبو رمانة لمدة ساعة ونص، نحنا 4","expected":"overlaps T06; alternatives or unavailable"},
+  {"id":"T08","conversation_id":"fc-t08-mixed-inquiry","message":"مرحبا، Any padel court free Sunday evening in Abou Rummaneh for 4 players?","expected":"mixed-language availability inquiry; no booking"},
+  {"id":"T09","conversation_id":"fc-t03-vague-today","message":"كرة قدم","expected":"retains T03 date and inquiry intent; availability only"},
+  {"id":"T10","conversation_id":"fc-t10-unavailable-tennis","message":"بدي احجز تنس الثلاثاء الساعة 11 بالليل بالمزة لمدة ساعتين، نحنا شخصين","expected":"unavailable"}
+]
