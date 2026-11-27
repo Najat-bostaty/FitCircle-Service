@@ -35,12 +35,20 @@ def parse_time(expression: str | None) -> tuple[str | None, dict]:
         return None, {}
     raw = normalize_digits(expression.strip().lower())
     period = None
+    meridiem = None
     if "evening" in raw or "المسا" in raw or "مساء" in raw or "بالليل" in raw:
         period = (17 * 60, 22 * 60 + 30)
+        meridiem = "pm"
     elif "afternoon" in raw or "العصر" in raw:
         period = (13 * 60, 18 * 60)
+        meridiem = "pm"
     elif "morning" in raw or "الصبح" in raw or "صباح" in raw:
         period = (8 * 60, 12 * 60)
+        meridiem = "am"
+    if re.search(r"\bpm\b", raw):
+        meridiem = "pm"
+    elif re.search(r"\bam\b", raw):
+        meridiem = "am"
     constraint = "after" if ("بعد" in raw or "after" in raw) else None
     if period and not re.search(r"\d", raw) and not any(k in raw for k in AR_NUMBERS):
         return None, {"window_start": minutes_to_hhmm(period[0]), "window_end": minutes_to_hhmm(period[1])}
@@ -57,7 +65,9 @@ def parse_time(expression: str | None) -> tuple[str | None, dict]:
         return None, ({"window_start": minutes_to_hhmm(period[0]), "window_end": minutes_to_hhmm(period[1])} if period else {})
     if "ونص" in raw or "نص" in raw or "half" in raw:
         minute = 30
-    if period and hour < 12:
+    if meridiem == "am" and hour == 12:
+        hour = 0
+    elif meridiem == "pm" and hour < 12:
         hour += 12
     if hour == 24:
         hour = 0
@@ -78,4 +88,3 @@ def minutes_to_hhmm(value: int) -> str:
 
 def is_past(day: str, start: str, now: datetime) -> bool:
     return datetime.fromisoformat(f"{day}T{start}").replace(tzinfo=now.tzinfo) < now
-

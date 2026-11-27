@@ -90,6 +90,63 @@ def test_date_and_time_parsing_edges():
     assert parse_time("Friday evening")[0] is None
 
 
+def test_am_pm_and_arabic_meridiem_are_converted_to_24_hour_time():
+    assert parse_time("الساعة 9 الصبح")[0] == "09:00"
+    assert parse_time("الساعة 7 المسا")[0] == "19:00"
+    assert parse_time("7 PM")[0] == "19:00"
+    assert parse_time("7 pm")[0] == "19:00"
+    assert parse_time("12 AM")[0] == "00:00"
+    assert parse_time("12 PM")[0] == "12:00"
+
+    flexible, evening_window = parse_time("Friday evening")
+    constrained, after_window = parse_time("بعد الستة المسا")
+    assert flexible is None
+    assert evening_window == {"window_start": "17:00", "window_end": "22:30"}
+    assert constrained is None
+    assert after_window == {"window_start": "18:01", "window_end": "22:30"}
+
+
+def test_accepting_general_availability_waits_for_booking_details(make_service):
+    service = make_service([
+        extracted(sport="football", area="Malki", date_expression="Friday", time_expression="evening", players=10, language="ar", intent="check_availability"),
+        extracted(language="ar", intent="accept_offer"),
+        extracted(time_expression="من الساعة 6 المسا", duration_minutes=60, language="ar", intent="provide_details"),
+    ])
+
+    offered = service.handle("availability-to-booking", "في ملعب كرة قدم فاضي الجمعة المسا بالمالكي لعشرة أشخاص؟")
+    assert offered.status == "available_options"
+    assert offered.details["options"][0]["start_time"] == "17:00"
+    assert offered.details["options"][0]["end_time"] == "22:00"
+
+    accepted = service.handle("availability-to-booking", "إي احجز")
+    assert accepted.status == "needs_clarification"
+    assert accepted.details["missing_field"] == "start_time"
+    assert service.repo.bookings("malki-football-01", "2026-11-27") == []
+
+    confirmed = service.handle("availability-to-booking", "من الساعة 6 المسا لمدة ساعة")
+    assert confirmed.status == "confirmed"
+    bookings = service.repo.bookings("malki-football-01", "2026-11-27")
+    assert len(bookings) == 1
+    assert bookings[0]["start_time"] == "18:00"
+    assert bookings[0]["end_time"] == "19:00"
+
+
+def test_accepting_general_availability_with_details_books_only_requested_slot(make_service):
+    service = make_service([
+        extracted(sport="football", area="Malki", date_expression="Friday", time_expression="evening", players=10, language="ar", intent="check_availability"),
+        extracted(time_expression="الساعة 6 المسا", duration_minutes=60, language="ar", intent="accept_offer"),
+    ])
+
+    service.handle("accept-with-details", "في ملعب كرة قدم فاضي الجمعة المسا بالمالكي لعشرة أشخاص؟")
+    response = service.handle("accept-with-details", "إي احجز من الساعة 6 المسا لمدة ساعة")
+
+    assert response.status == "confirmed"
+    bookings = service.repo.bookings("malki-football-01", "2026-11-27")
+    assert len(bookings) == 1
+    assert bookings[0]["start_time"] == "18:00"
+    assert bookings[0]["end_time"] == "19:00"
+
+
 def test_closest_alternative_uses_latest_valid_start_in_free_interval(make_service):
     """Saturday padel is 09:00-13:00; closest 90m slot to 19:00 is 11:30."""
     service = make_service([

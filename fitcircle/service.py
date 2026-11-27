@@ -1,7 +1,7 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from .schemas import EffectiveRequest, AssistantResponse
-from .timeparse import resolve_date, parse_time
+from .timeparse import resolve_date, parse_time, hhmm_to_minutes, minutes_to_hhmm
 
 TZ = ZoneInfo("Asia/Damascus")
 
@@ -38,7 +38,7 @@ class BookingService:
         elif extracted.intent == "accept_offer" and pending.get("options"):
             status, details = self._accept(conversation_id, current, pending, extracted.selected_option)
         else:
-            status, details = self._decide(conversation_id, current, original_intent, window, now)
+            status, details = self._decide(conversation_id, current, original_intent, window, now, pending)
 
         effective = EffectiveRequest(**{k: current.get(k) for k in EffectiveRequest.model_fields}).model_dump()
         payload = {"customer_message": message, "extracted_request": extracted.model_dump(), "effective_request": effective, "booking_result": {"status": status, **details}}
@@ -48,7 +48,10 @@ class BookingService:
             reply = self._fallback(status, details, effective["language"])
         return AssistantResponse(conversation_id=conversation_id, request=effective, status=status, details=details, reply=reply)
 
-    def _decide(self, cid, request, intent, window, now):
+    def _decide(self, cid, request, intent, window, now, pending=None):
+        selected_offer = (pending or {}).get("selected_offer")
+        if selected_offer:
+            return self._book_within_offer(cid, request, pending, selected_offer)
         required = ["sport", "date"]
         if intent != "check_availability":
             required += ["area", "start_time", "duration_minutes", "players"]
@@ -96,11 +99,54 @@ class BookingService:
         if not option:
             self.repo.save_pending(cid, {**pending, "last_question": "selected_option"})
             return "needs_clarification", {"missing_field": "selected_option", "options": options}
+        if pending.get("original_intent") == "check_availability":
+            return self._book_within_offer(cid, request, pending, option)
         booking, duplicate = self.repo.create_booking(cid, option, request.get("players"))
         if booking:
             self.repo.clear_pending(cid)
             return "confirmed", {"booking_id": booking["booking_id"], "venue": option, "idempotent": duplicate}
         return "alternatives", {"options": []}
+
+    def _book_within_offer(self, cid, request, pending, offer):
+        """Turn an availability window into a booking only after start and duration are explicit."""
+        for field in ("start_time", "duration_minutes"):
+            if not request.get(field):
+                state = {
+                    **pending,
+                    "request": request,
+                    "original_intent": "book",
+                    "last_question": field,
+                    "options": [offer],
+                    "selected_offer": offer,
+                }
+                self.repo.save_pending(cid, state)
+                return "needs_clarification", {"missing_field": field}
+
+        start = request["start_time"]
+        end = minutes_to_hhmm(hhmm_to_minutes(start) + request["duration_minutes"])
+        if request.get("date") != offer["date"] or start < offer["start_time"] or end > offer["end_time"]:
+            self.repo.save_pending(cid, {
+                **pending,
+                "request": request,
+                "original_intent": "book",
+                "options": [offer],
+                "selected_offer": offer,
+            })
+            return "unavailable", {"options": []}
+
+        requested_slot = {
+            "venue_id": offer["venue_id"],
+            "venue_name": offer["venue_name"],
+            "area": offer["area"],
+            "date": offer["date"],
+            "start_time": start,
+            "end_time": end,
+        }
+        booking, duplicate = self.repo.create_booking(cid, requested_slot, request.get("players"))
+        if booking:
+            self.repo.clear_pending(cid)
+            return "confirmed", {"booking_id": booking["booking_id"], "venue": requested_slot, "idempotent": duplicate}
+        return "unavailable", {"options": []}
 
     @staticmethod
     def _fallback(status, details, language):
